@@ -22,10 +22,10 @@ export function classifyShare(p: { title?: string | null; text?: string | null; 
   return { kind: 'text', text, title };
 }
 
-/** `#invite=<secret>`, `#add=<url>` (the iPhone Shortcut route), and `#list=<encoded>` (a shared reading list). */
-export function readHash(hash: string): { invite?: string; add?: string; list?: string } {
+/** `#invite=<secret>`, `#add=<url>` (the iPhone Shortcut route), `#list=<encoded>` (a shared reading list), and `#move=<encoded>` (a library from an old address). */
+export function readHash(hash: string): { invite?: string; add?: string; list?: string; move?: string } {
   const params = new URLSearchParams(hash.replace(/^#/, ''));
-  return { invite: params.get('invite') ?? undefined, add: params.get('add') ?? undefined, list: params.get('list') ?? undefined };
+  return { invite: params.get('invite') ?? undefined, add: params.get('add') ?? undefined, list: params.get('list') ?? undefined, move: params.get('move') ?? undefined };
 }
 
 // ---- Reading lists (SPEC §4 "Sharing a reading list"): a snapshot of links in the URL fragment ----
@@ -51,18 +51,18 @@ const MAX_TEXT = 300;
 /** The most a note can say. The sender's field stops here; a longer one in a link is cut to this. */
 export const MAX_NOTE = 140;
 
-async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
+export async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
   const out = new Blob([bytes as BlobPart]).stream().pipeThrough(stream);
   return new Uint8Array(await new Response(out).arrayBuffer());
 }
 
-function toBase64Url(bytes: Uint8Array): string {
+export function toBase64Url(bytes: Uint8Array): string {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function fromBase64Url(s: string): Uint8Array {
+export function fromBase64Url(s: string): Uint8Array {
   const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }

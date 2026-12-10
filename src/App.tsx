@@ -6,6 +6,8 @@ import { openNowPlaying, openSheet, setNewId, showSnack, useUi, useWide } from '
 import { startFeedChecks } from './feeds/store';
 import { addUrl, kick, startRunner } from './pipeline/runner';
 import { acceptInvite, checkInvite } from './app/invite';
+import { applyMove, decodeMove, movedTo, moveSnack } from './app/move';
+import { Moving } from './screens/Moving';
 import { InviteNeeded } from './screens/InviteNeeded';
 import { moveToTop, purgeDeleted } from './queue/actions';
 import { PlayerProvider, usePlayer } from './player/PlayerProvider';
@@ -20,9 +22,13 @@ import { SubscribeSheet } from './screens/SubscribeSheet';
 import { FeedPosts, Subscriptions } from './screens/Subscriptions';
 import { Spike } from './pages/Spike';
 
+const MOVED_TO = movedTo();
+
 export function App() {
   // The spike is a dev tool with its own plain page; everything else is the app.
   if (location.pathname.replace(/\/$/, '') === '/spike') return <Spike />;
+  // An address Reader moved away from offers to carry the library over (SPEC §10b).
+  if (MOVED_TO) return <Moving to={MOVED_TO} />;
   return (
     <AppDataProvider>
       <PlayerProvider>
@@ -35,11 +41,15 @@ export function App() {
 type Incoming = Shared | { kind: 'added'; id: string } | { kind: 'unsupported'; name: string };
 
 /**
- * What arrived with this launch: a share (SPEC §4), `#add=<url>`, `#list=…` (§4), or `#invite=<secret>` (§10a).
+ * What arrived with this launch: a share (SPEC §4), `#add=<url>`, `#list=…` (§4), `#invite=<secret>` (§10a), or `#move=…` (§10b).
  * Shared links and PDFs are saved by the service worker (src/sw.ts), which sends `/share?added=<id>`.
  */
 function incoming(): Incoming | null {
-  const { invite, add, list } = readHash(location.hash);
+  const { invite, add, list, move } = readHash(location.hash);
+  if (move)
+    void decodeMove(move)
+      .then((d) => (d ? applyMove(d).then((r) => showSnack({ text: moveSnack(r) })) : showSnack({ text: 'That move link is damaged. Open the old address and tap Move again.' })))
+      .catch(() => showSnack({ text: 'Couldn’t move your library. Open the old address and tap Move again.' }));
   if (list)
     void decodeList(list).then((l) =>
       l ? openSheet({ kind: 'list', list: l }) : showSnack({ text: 'That reading list link is damaged. Ask for it again.' }),
@@ -58,7 +68,7 @@ function incoming(): Incoming | null {
         : classifyShare({ title: q.get('title'), text: q.get('text'), url: q.get('url') });
   } else if (add) shared = { kind: 'link', url: add };
   // Keep the secret and the share out of history and the address bar.
-  if (invite || add || list || location.pathname === '/share') history.replaceState(null, '', '/');
+  if (invite || add || list || move || location.pathname === '/share') history.replaceState(null, '', '/');
   return shared;
 }
 

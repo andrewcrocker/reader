@@ -531,6 +531,18 @@ Sharing means sharing **the app**, not content. Each person's queue, articles, a
   - iPhone: the PWA installs from Safari (Share → Add to Home Screen), but iOS doesn't support PWA share targets. iPhone friends save by pasting a URL or with an Apple Shortcut that opens `app/#add=<url>`. On-device TTS speed on iPhone needs testing.
 - **APK route:** only relevant if we go native (§12).
 
+## 10b. Moving to a new address
+
+Each web address keeps its own storage, so a library can't follow the app to a new address by itself. Reader moved from `pocketreader.me` to `reader.andrewcrocker.com`.
+
+- **The old address** serves the same build. It's listed in `VITE_MOVED_FROM`, and the new address is `VITE_SITE_URL`.
+  - With nothing saved there, it goes straight to the new address, keeping the path and fragment, so old invite links still work.
+  - With a library, it shows "Reader has moved" and a **Move my library** button. The button opens the new address with `#invite=<secret>&move=<encoded>`.
+- **What moves:** the queue and Saved, as in Export (§11a), plus subscriptions, their posts and which were seen, and settings that aren't about the device (voice, speed, skip, chimes, and the like). Audio doesn't move; it downloads again, quickly from the voice cache.
+- **The link** is base64url of deflate-raw JSON, in the fragment, so it never reaches a server. If it would pass 500,000 characters, the longest pasted texts and PDFs stay behind, and the new address says how many to export by hand.
+- **The new address** imports it like Import, skipping links and texts it already has and blogs already subscribed to. Then it shows First run, which covers installing again. An installed app can't move itself: the old icon keeps opening the old address.
+- **Later,** once nobody is left on the old address, it can become a plain redirect.
+
 ---
 
 ## 11. Offline

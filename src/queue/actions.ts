@@ -236,17 +236,28 @@ export function parseExport(json: string): ExportItem[] {
   );
 }
 
-/** Import after what's there, skipping links already in the queue. Returns how many were added. */
+/** Import after what's there, skipping links and texts already in the queue. Returns how many were added. */
 export async function importQueue(json: string): Promise<number> {
-  const items = parseExport(json).sort((a, b) => a.queueOrder - b.queueOrder);
-  const existing = new Set((await db.articles.toArray()).map((a) => a.url).filter(Boolean));
+  const ids = await importItems(parseExport(json));
+  return ids.size;
+}
+
+/**
+ * Adds `items` after what's there, in their own order, skipping links and pasted texts already in the queue.
+ * Returns each added item's index in `items` mapped to its new article id.
+ */
+export async function importItems(items: ExportItem[]): Promise<Map<number, string>> {
+  const order0 = items.map((x, i) => ({ x, i })).sort((a, b) => a.x.queueOrder - b.x.queueOrder);
+  const rows = await db.articles.toArray();
+  const existing = new Set(rows.map((a) => a.url).filter(Boolean));
+  const texts = new Set(rows.map((a) => a.pastedText).filter(Boolean));
   let order = await nextQueueOrder();
-  let added = 0;
-  for (const x of items) {
-    if (x.source === 'url' && existing.has(x.url!)) continue;
+  const added = new Map<number, string>();
+  for (const { x, i } of order0) {
+    if (x.source === 'url' ? existing.has(x.url!) : texts.has(x.text!)) continue;
     const id = x.source === 'url' ? await addUrl(x.url!, x.title) : await addText(x.text!, x.title);
     await db.articles.update(id, { queueOrder: order++, savedAt: x.savedAt, positionSec: x.positionSec ?? 0, playedAt: x.playedAt, archivedAt: x.archivedAt, lovedAt: typeof x.lovedAt === 'number' ? x.lovedAt : undefined });
-    added++;
+    added.set(i, id);
   }
   void kick();
   return added;
