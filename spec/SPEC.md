@@ -533,7 +533,7 @@ Sharing means sharing **the app**, not content. Each person's queue, articles, a
 
 ## 10b. Moving to a new address
 
-Each web address keeps its own storage, so a library can't follow the app to a new address by itself. Reader moved from `pocketreader.me` to `reader.andrewcrocker.com`.
+Each web address keeps its own storage, so a library can't follow the app to a new address by itself. Reader moved from `pocketreader.me` and `read-aloud-c1w.pages.dev` to `reader.andrewcrocker.com`. Preview deploys (`<hash>.read-aloud-c1w.pages.dev`) aren't old addresses, so they still open the app.
 
 - **The old address** serves the same build. It's listed in `VITE_MOVED_FROM`, and the new address is `VITE_SITE_URL`.
   - With nothing saved there, it goes straight to the new address, keeping the path and fragment, so old invite links still work.
