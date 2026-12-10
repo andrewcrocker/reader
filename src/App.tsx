@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { getSettings, updateSettings } from './db';
 import { AppDataProvider, useAppData } from './app/data';
 import { classifyShare, decodeList, readHash, type Shared } from './app/share';
@@ -48,8 +48,8 @@ function incoming(): Incoming | null {
   const { invite, add, list, move } = readHash(location.hash);
   if (move)
     void decodeMove(move)
-      .then((d) => (d ? applyMove(d).then((r) => showSnack({ text: moveSnack(r) })) : showSnack({ text: 'That move link is damaged. Open the old address and tap Move again.' })))
-      .catch(() => showSnack({ text: 'Couldn’t move your library. Open the old address and tap Move again.' }));
+      .then((d) => (d ? applyMove(d).then((r) => showAfterFirstRun(moveSnack(r))) : showAfterFirstRun('That move link is damaged. Open the old address and tap Move again.')))
+      .catch(() => showAfterFirstRun('Couldn’t move your library. Open the old address and tap Move again.'));
   if (list)
     void decodeList(list).then((l) =>
       l ? openSheet({ kind: 'list', list: l }) : showSnack({ text: 'That reading list link is damaged. Ask for it again.' }),
@@ -70,6 +70,15 @@ function incoming(): Incoming | null {
   // Keep the secret and the share out of history and the address bar.
   if (invite || add || list || move || location.pathname === '/share') history.replaceState(null, '', '/');
   return shared;
+}
+
+/** A message for after First run, which has no snackbar. `Shell` shows it once First run is done. */
+let held: string | null = null;
+let onHeld: () => void = () => {};
+async function showAfterFirstRun(text: string): Promise<void> {
+  if ((await getSettings()).onboarded) return showSnack({ text });
+  held = text;
+  onHeld();
 }
 
 /** Read before the first render, so opening an invite link doesn't flash the invite screen. */
@@ -128,6 +137,16 @@ function Shell() {
       });
     });
   }, [player.play]);
+
+  const [, heldChanged] = useState(0);
+  useEffect(() => {
+    onHeld = () => heldChanged((n) => n + 1);
+  }, []);
+  useEffect(() => {
+    if (!settings.onboarded || !held) return;
+    showSnack({ text: held });
+    held = null;
+  });
 
   if (!loaded) return <div className="app" />;
   // A just-opened invite counts until it's saved; after that, a 401 from the Worker shows the screen again.
