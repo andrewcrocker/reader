@@ -28,7 +28,7 @@ const { submitJob } = server;
 vi.mock('../tts/server', async (orig) => ({ ...(await orig<typeof import('../tts/server')>()), ...server }));
 vi.mock('../app/invite', () => ({ noteInviteRejected: vi.fn() }));
 
-const { downloadChunks, submitPending } = await import('./serverSync');
+const { BUSY_RECHECK_MS, downloadChunks, recheckAt, submitPending } = await import('./serverSync');
 
 const chunks = [{ i: 0, text: 'Hello.', sentenceStart: 0, sentenceCount: 1, pauseAfter: 0.5 }];
 const article = (id: string, extra: Partial<Article>): Article =>
@@ -83,5 +83,16 @@ describe('downloadChunks when every chunk is ready at once (a job the voice cach
     expect(stored).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(events.indexOf('store 0')).toBeLessThan(events.indexOf('fetch 4'));
     expect(events.indexOf('store 3')).toBeLessThan(events.indexOf('fetch 4'));
+  });
+});
+
+describe('recheckAt', () => {
+  const now = Date.UTC(2026, 11, 12, 18, 0);
+  it('asks again in 15 minutes when the reset is later', () => {
+    expect(recheckAt(Date.UTC(2026, 11, 13), now)).toBe(now + BUSY_RECHECK_MS);
+  });
+  it('waits for the reset when it comes sooner', () => {
+    const reset = now + 5 * 60_000;
+    expect(recheckAt(reset, now)).toBe(reset);
   });
 });

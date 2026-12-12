@@ -322,7 +322,7 @@ Both engines run the same model (**Kokoro-82M**) and the same three voices, **He
 - The app sends an article's chunks once (`POST /render`); a Cloudflare **Workflow** sends each chunk to a hosted Kokoro API (DeepInfra, $0.99 per million characters) four at a time, strips each MP3's header frame, and stores it in **R2** with its length. Each chunk is a Workflow step, so the job survives crashes and keeps going with the app closed.
 - The app collects finished chunks whenever it's open (polling every 2 s while visible), decodes them to 24 kHz PCM into `renderedChunks` like on-device chunks, then builds the file as usual and deletes the server's copy. Streaming playback works the same.
 - Spike: a 7.9-minute article rendered in 78 s for 0.73¢; requests take 3–12 s each, mostly queueing at the host.
-- **Budget:** one global counter (a Durable Object) allows 330,000 characters a day (about 33 articles, $0.33), which keeps a month under $10. Refused requests get `429 {error:"busy", retryAt}`; the app shows "Voices are busy" and retries after the reset (midnight UTC). The owner gets an email (Resend) at 80% and when the budget runs out, once each per day. DeepInfra's own spending limit is the backstop.
+- **Budget:** one global counter (a Durable Object) allows 330,000 characters a day (about 33 articles, $0.33), which keeps a month under $10. Refused requests get `429 {error:"busy", retryAt}`; the app shows "Voices are busy" and asks again every 15 minutes until the reset (midnight UTC), so a budget the owner raises takes effect without a retry. The owner gets an email (Resend) at 80% and when the budget runs out, once each per day. DeepInfra's own spending limit is the backstop.
 - Article text goes to the voice host; DeepInfra lists zero retention.
 - **Cache (off by default):** an article that was already rendered costs nothing and skips the queue (§6.4).
 
@@ -439,7 +439,7 @@ interface Article {
   renderProgress?: number;    // 0..1
   renderedUntilSec?: number;
   serverJob?: string;         // server render job, until its chunks are collected
-  busyUntil?: number;         // server voice budget spent; retry after this
+  busyUntil?: number;         // server voice budget spent; ask again after this (15 min at most)
   ttsProvider?: string;
   voice?: string;
   positionSec: number;        // resume point

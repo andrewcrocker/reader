@@ -9,6 +9,11 @@ import { withLock } from './locks';
 
 const POLL_MS = 2000;
 const PARALLEL = 4;
+/** How often to ask again while the voice budget is spent: the owner may raise it before the reset. */
+export const BUSY_RECHECK_MS = 15 * 60_000;
+
+/** When to ask again after a refusal: the reset, or sooner. */
+export const recheckAt = (retryAt: number, now: number) => Math.min(retryAt, now + BUSY_RECHECK_MS);
 
 /** Rendering can't go on right now (offline, busy, hidden), but the article is fine: try again on the next kick. */
 export class ServerWaitError extends Error {}
@@ -68,10 +73,11 @@ export async function submitPending(only?: string[]): Promise<void> {
         await db.articles.update(a.id, { serverJob: job, busyUntil: undefined });
       } catch (err) {
         if (err instanceof ServerBusyError) {
+          const at = recheckAt(err.retryAt, Date.now());
           await db.articles.where('id').anyOf(pending.map((p) => p.id)).modify((p) => {
-            if (!p.serverJob) p.busyUntil = err.retryAt;
+            if (!p.serverJob) p.busyUntil = at;
           });
-          scheduleRetry(err.retryAt);
+          scheduleRetry(at);
         }
         return; // unreachable or busy: the rest wait too
       }
