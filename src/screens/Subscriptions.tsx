@@ -5,9 +5,8 @@ import { back, getUi, openFeed, openSheet, showSnack } from '../app/ui';
 import { initials } from '../art/art';
 import { useArtUrl } from '../art/useArtUrl';
 import { plural } from '../format';
-import { inboxOrder } from '../feeds/diff';
 import { ago, feedHost, shortDate } from '../feeds/format';
-import { postState, showsPost, summarizeFeeds, type FeedSort, type FeedSummary, type PostShow, type PostState } from '../feeds/list';
+import { listPosts, summarizeFeeds, type FeedSort, type FeedSummary, type PostShow, type PostState } from '../feeds/list';
 import { addFeedItem, checkFeeds, markFeedSeen, refreshFeed, removeFeed } from '../feeds/store';
 import { coverInk, domainColor } from '../theme/color';
 import { Icon } from '../ui/Icon';
@@ -167,12 +166,8 @@ export function FeedPosts({ feedId }: { feedId: string }) {
   const { feeds, feedItems, articles, settings, loaded } = useAppData();
   const feed = feeds.find((f) => f.id === feedId);
   const show: PostShow = settings.feedShow ?? 'unplayed';
-  const all = useMemo(() => inboxOrder(feedItems.filter((i) => i.feedId === feedId)), [feedItems, feedId]);
-  // Each post with what its article has been through (added, played, favorite), then the Show filter.
-  const posts = useMemo(() => {
-    const byId = new Map(articles.map((a) => [a.id, a]));
-    return all.map((item) => ({ item, state: postState(item, byId) })).filter((p) => showsPost(p.state, show));
-  }, [all, articles, show]);
+  // Each post with what its article has been through (added, played, favorite) and whether it was swiped away, then the Show filter.
+  const { all, posts } = useMemo(() => listPosts(feedId, feedItems, articles, show), [feedItems, articles, feedId, show]);
   // `adding` disables the buttons; `pending` is what a second tap checks, since state only updates after the render.
   const [adding, setAdding] = useState<ReadonlySet<string>>(new Set());
   const pending = useRef(new Set<string>());
@@ -258,21 +253,23 @@ export function FeedPosts({ feedId }: { feedId: string }) {
   );
 }
 
-function PostRow({ item, state: { added, played, favorite }, busy, onAdd }: { item: FeedItem; state: PostState; busy: boolean; onAdd: () => void }) {
+/** A post: tapping its title opens its preview card; the button at the end adds it straight away. */
+function PostRow({ item, state: { added, played, favorite, dismissed }, busy, onAdd }: { item: FeedItem; state: PostState; busy: boolean; onAdd: () => void }) {
   const unseen = item.seenAt === null;
   return (
-    <div className={`row post-row${played ? ' played' : ''}`}>
+    <div className={`row post-row${played ? ' played' : ''}${dismissed ? ' dismissed' : ''}`}>
       {unseen && <span className="new-dot post-dot" aria-hidden="true" />}
-      <div className="row-main">
-        <p className="row-title">
+      <button className="row-main post-open" onClick={() => openSheet({ kind: 'post', itemId: item.id })}>
+        <span className="row-title">
           {unseen && <span className="sr-only">New. </span>}
           {item.title}
-        </p>
-        <p className="row-meta">
+        </span>
+        <span className="row-meta">
           {favorite && <Icon name="heart-filled" size={14} className="glyph post-fav" />}
-          <span className="segs">{[favorite ? 'Favorite' : '', played ? 'Played' : '', shortDate(item.publishedAt ?? item.firstSeenAt)].filter(Boolean).join(' · ')}</span>
-        </p>
-      </div>
+          <span className="segs">{[favorite ? 'Favorite' : '', played ? 'Played' : '', dismissed ? 'Skipped' : '', shortDate(item.publishedAt ?? item.firstSeenAt)].filter(Boolean).join(' · ')}</span>
+        </span>
+        <span className="sr-only">. Preview</span>
+      </button>
       {added ? (
         <span className="icon-btn post-added" role="img" aria-label="Added to your queue">
           <Icon name="check-circle" size={28} />

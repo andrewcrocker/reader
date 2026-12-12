@@ -198,19 +198,35 @@ export async function addFeedItem(item: FeedItem): Promise<{ articleId: string; 
   const fresh = await db.feedItems.get(item.id);
   // Already an article, unless that article has since been deleted: then the post can be added again.
   const made = fresh?.articleId ? await db.articles.get(fresh.articleId) : undefined;
-  if (made && !made.deletedAt) return { articleId: made.id, existed: true };
+  if (made && !made.deletedAt) {
+    if (fresh?.dismissedAt) await db.feedItems.update(item.id, { dismissedAt: undefined });
+    return { articleId: made.id, existed: true };
+  }
   // Deleted a moment ago and still inside its undo window: bring that one back instead of adding a second,
   // or Undo would leave two. (The delete's own cleanup only purges rows that are still marked deleted.)
   if (made) {
     await db.articles.update(made.id, { deletedAt: undefined });
+    await db.feedItems.update(item.id, { dismissedAt: undefined });
     return { articleId: made.id, existed: false };
   }
   const link = rebaseLink(item.link, (await db.feeds.get(item.feedId))?.linkBase);
   const key = urlKey(link);
   const match = key ? await db.articles.filter((a) => !a.deletedAt && (urlKey(a.url) === key || urlKey(a.canonicalUrl) === key)).first() : undefined;
   const articleId = match?.id ?? (await addUrl(link, item.title));
-  await db.feedItems.update(item.id, { articleId });
+  await db.feedItems.update(item.id, { articleId, dismissedAt: undefined });
   return { articleId, existed: !!match };
+}
+
+/**
+ * "Never mind" on a post's preview card: the post stays in the list, greyed out, and counts as seen.
+ * The mark lives on the post itself, so it goes when the post is trimmed from the feed (newest 40 kept).
+ */
+export async function dismissFeedItem(itemId: string): Promise<void> {
+  const now = Date.now();
+  await db.feedItems.where('id').equals(itemId).modify((i) => {
+    i.dismissedAt = now;
+    i.seenAt ??= now;
+  });
 }
 
 /** Removes a subscription and its posts. Articles already added stay. Returns the undo. */

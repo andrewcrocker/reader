@@ -14,6 +14,8 @@ export type Sheet =
   | { kind: 'share-saved' }
   /** Subscribe to a blog (the Add button on Subscriptions). */
   | { kind: 'subscribe' }
+  /** A blog post's preview card, opened from the post's row (SPEC §4c "Preview"). */
+  | { kind: 'post'; itemId: string }
   /** A reading list arrived in a `#list=` link. */
   | { kind: 'list'; list: ReadingList };
 

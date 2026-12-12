@@ -158,6 +158,8 @@ export interface FeedItem {
   seenAt: number | null;
   /** The queue article made from this post, once the user added it. */
   articleId?: string;
+  /** When the user swiped the post away ("Never mind") from its preview card. Cleared if they add it after all. */
+  dismissedAt?: number;
 }
 
 export type EnginePref = 'auto' | 'webgpu' | 'wasm';

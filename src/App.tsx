@@ -19,6 +19,7 @@ import { AddSheet, ExplainSheet, SpeedSheet } from './screens/sheets';
 import { ReadingListSheet, ShareListSheet } from './screens/listSheets';
 import { ShareSavedSheet } from './screens/ShareSheet';
 import { SubscribeSheet } from './screens/SubscribeSheet';
+import { PostCard } from './screens/PostCard';
 import { FeedPosts, Subscriptions } from './screens/Subscriptions';
 import { Spike } from './pages/Spike';
 
@@ -168,6 +169,7 @@ function Shell() {
       {sheet?.kind === 'share-list' && <ShareListSheet ids={sheet.ids} onShared={sheet.onShared} />}
       {sheet?.kind === 'share-saved' && <ShareSavedSheet />}
       {sheet?.kind === 'subscribe' && <SubscribeSheet />}
+      {sheet?.kind === 'post' && <PostCard itemId={sheet.itemId} />}
       {sheet?.kind === 'list' && <ReadingListSheet list={sheet.list} />}
     </>
   );

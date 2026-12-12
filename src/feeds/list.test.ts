@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Feed } from '../db';
-import { postState, showsPost, summarizeFeeds, type PostShow } from './list';
+import type { FeedItem } from '../db';
+import { listPosts, nextPost, postState, showsPost, summarizeFeeds, type PostShow } from './list';
 
 const feed = (id: string, title: string, addedAt = 0): Feed => ({ id, title, feedUrl: `https://${id}.example/feed`, addedAt });
 const post = (feedId: string, publishedAt: number | undefined, seen = true, firstSeenAt = 1) => ({ feedId, publishedAt, firstSeenAt, seenAt: seen ? 5 : null });
@@ -50,20 +51,30 @@ describe('postState and showsPost', () => {
   const state = (articleId?: string) => postState({ articleId }, articles);
 
   it('a post never added is unplayed and can be added', () => {
-    expect(state()).toEqual({ added: false, played: false, favorite: false });
+    expect(state()).toEqual({ added: false, played: false, favorite: false, dismissed: false });
   });
 
   it('reads added, played and favorite from the article', () => {
-    expect(state('queued')).toEqual({ added: true, played: false, favorite: false });
-    expect(state('played')).toEqual({ added: true, played: true, favorite: false });
+    expect(state('queued')).toEqual({ added: true, played: false, favorite: false, dismissed: false });
+    expect(state('played')).toEqual({ added: true, played: true, favorite: false, dismissed: false });
     expect(state('archived').played).toBe(true);
-    expect(state('loved')).toEqual({ added: true, played: false, favorite: true });
-    expect(state('loved-played')).toEqual({ added: true, played: true, favorite: true });
+    expect(state('loved')).toEqual({ added: true, played: false, favorite: true, dismissed: false });
+    expect(state('loved-played')).toEqual({ added: true, played: true, favorite: true, dismissed: false });
   });
 
   it('a post whose article is gone counts as played, and can be added again', () => {
-    expect(state('missing')).toEqual({ added: false, played: true, favorite: false });
-    expect(state('deleting')).toEqual({ added: false, played: true, favorite: false });
+    expect(state('missing')).toEqual({ added: false, played: true, favorite: false, dismissed: false });
+    expect(state('deleting')).toEqual({ added: false, played: true, favorite: false, dismissed: false });
+  });
+
+  it('a post swiped away is dismissed until it is added', () => {
+    expect(postState({ dismissedAt: 3 }, articles).dismissed).toBe(true);
+    expect(postState({ dismissedAt: 3, articleId: 'deleting' }, articles).dismissed).toBe(true);
+    expect(postState({ dismissedAt: 3, articleId: 'queued' }, articles).dismissed).toBe(false);
+  });
+
+  it('a dismissed post is still unplayed, so it stays in the list (greyed out)', () => {
+    expect(showsPost(postState({ dismissedAt: 3 }, articles), 'unplayed')).toBe(true);
   });
 
   it('filters by the chosen view', () => {
@@ -72,5 +83,31 @@ describe('postState and showsPost', () => {
     expect(shown('unplayed')).toEqual(['new', 'queued', 'loved']);
     expect(shown('played')).toEqual(['played', 'loved-played']);
     expect(shown('favorites')).toEqual(['loved', 'loved-played']);
+  });
+});
+
+describe('listPosts and nextPost', () => {
+  const item = (id: string, publishedAt: number, extra: Partial<FeedItem> = {}): FeedItem => ({ id, feedId: 'f', link: `https://x.example/${id}`, title: id, publishedAt, firstSeenAt: 1, seenAt: 1, ...extra });
+  const items = [item('old', 10), item('new', 40), item('added', 30, { articleId: 'a1' }), item('skipped', 20, { dismissedAt: 5 }), item('older', 5), { ...item('other', 99), feedId: 'g' }];
+  const articles = [{ id: 'a1' }];
+  const { all, posts } = listPosts('f', items, articles, 'unplayed');
+
+  it('lists one blog newest first, with each post’s state', () => {
+    expect(all.map((i) => i.id)).toEqual(['new', 'added', 'skipped', 'old', 'older']);
+    expect(posts.find((p) => p.item.id === 'added')!.state.added).toBe(true);
+    expect(posts.find((p) => p.item.id === 'skipped')!.state.dismissed).toBe(true);
+  });
+
+  it('moves on past posts already added or swiped away', () => {
+    expect(nextPost(posts, 'new')!.item.id).toBe('old');
+    expect(nextPost(posts, 'old')!.item.id).toBe('older');
+  });
+
+  it('has nothing after the last post', () => {
+    expect(nextPost(posts, 'older')).toBeUndefined();
+  });
+
+  it('starts from the top for a post no longer listed', () => {
+    expect(nextPost(posts, 'gone')!.item.id).toBe('new');
   });
 });

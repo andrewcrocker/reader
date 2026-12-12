@@ -1,4 +1,5 @@
 import type { Article, Feed, FeedItem } from '../db';
+import { inboxOrder } from './diff';
 
 // The list of blogs on Subscriptions (DESIGN §10): what each row counts and how the rows are ordered.
 // Pure, so it's testable without IndexedDB.
@@ -47,16 +48,19 @@ export interface PostState {
   /** Listened to. A post whose article was added and is gone (deleted, or cleared after playing) counts too: it has been dealt with. */
   played: boolean;
   favorite: boolean;
+  /** Swiped away from its preview card and not added since: the row is greyed out. */
+  dismissed: boolean;
 }
 
 type ArticleLike = Pick<Article, 'playedAt' | 'archivedAt' | 'lovedAt' | 'deletedAt'>;
 
 /** A post's state, from the article made from it (if any). A post never added is unplayed. */
-export function postState(item: Pick<FeedItem, 'articleId'>, articles: ReadonlyMap<string, ArticleLike>): PostState {
-  if (!item.articleId) return { added: false, played: false, favorite: false };
+export function postState(item: Pick<FeedItem, 'articleId' | 'dismissedAt'>, articles: ReadonlyMap<string, ArticleLike>): PostState {
+  const dismissed = !!item.dismissedAt;
+  if (!item.articleId) return { added: false, played: false, favorite: false, dismissed };
   const a = articles.get(item.articleId);
-  if (!a || a.deletedAt) return { added: false, played: true, favorite: false };
-  return { added: true, played: !!(a.playedAt || a.archivedAt), favorite: !!a.lovedAt };
+  if (!a || a.deletedAt) return { added: false, played: true, favorite: false, dismissed };
+  return { added: true, played: !!(a.playedAt || a.archivedAt), favorite: !!a.lovedAt, dismissed: false };
 }
 
 /** Whether a post belongs in the chosen view. Unplayed and Played split every post between them. */
@@ -65,4 +69,22 @@ export function showsPost(state: PostState, show: PostShow): boolean {
   if (show === 'played') return state.played;
   if (show === 'favorites') return state.favorite;
   return true;
+}
+
+export interface Post {
+  item: FeedItem;
+  state: PostState;
+}
+
+/** One blog's posts, newest first, each with its state, cut to the chosen view. The list and the preview card share it. */
+export function listPosts(feedId: string, items: FeedItem[], articles: (ArticleLike & Pick<Article, 'id'>)[], show: PostShow): { all: FeedItem[]; posts: Post[] } {
+  const all = inboxOrder(items.filter((i) => i.feedId === feedId));
+  const byId = new Map(articles.map((a) => [a.id, a]));
+  return { all, posts: all.map((item) => ({ item, state: postState(item, byId) })).filter((p) => showsPost(p.state, show)) };
+}
+
+/** The post a swipe moves on to: the next one down the list that hasn't been added or swiped away. */
+export function nextPost(posts: Post[], afterId: string): Post | undefined {
+  const at = posts.findIndex((p) => p.item.id === afterId);
+  return posts.slice(at + 1).find((p) => !p.state.added && !p.state.dismissed);
 }

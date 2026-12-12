@@ -401,7 +401,18 @@ One level into Subscriptions, opened from a blog's row. The tab bar stays.
   - **Add:** a 48 icon button at the end, a plus in a ring, in `accent` (`aria-label` "Add <title> to your queue"). A snackbar says "Saved to your queue". A post that's already an article isn't added twice: the snackbar says "Already in your queue".
   - **Added:** the button becomes a filled `accent` disc with a check, which isn't a button ("Added to your queue").
   - **Played and favorite:** each post has two states, added or not and played or not, and they show separately. A played post has a `muted` 400-weight title, like a played row in Up next, and its meta line starts "Played ·". A favorite has a small filled `accent` heart and "Favorite ·" there. The button at the end still says whether it is in the queue: a played post that was cleared from the queue shows Add again.
+  - **Skipped:** a post swiped away from its preview card has a `past`-colored 400-weight title and meta, and its meta line includes "Skipped ·". Its Add button stays, and tapping the post opens its card again.
+  - **Tap:** the title and meta are one button that opens the post's preview card (§11a). The Add button still adds straight away.
 - **Empty:** a `muted` line: "No posts yet.", or for a view with nothing in it "No unplayed posts.", "No played posts yet.", "No favorites from this blog yet."
+
+### 11a. Post preview card
+
+A big card over the blog's posts, on a `scrim`, opened by tapping a post.
+
+- **Card:** `surface-sheet`, 24 radius, the cover shadow, up to 560 wide, filling the height above the buttons. A head with the blog's name and date (13, `muted`) over the title (Literata 22, 600), a `line` rule, then the text in Literata 18 that scrolls inside the card. While it loads, five grey bars. Offline or unreadable: why, plus **Try again** and **Open the post**. A post that may be cut off gets a `fill` note: "This may be only part of the post."
+- **Swipe:** the card follows a sideways drag and tilts with it (1° per 24 px). Up and down scrolls the text. A stamp fades in as it leans: "Add to queue" in `accent` on the left for a right swipe, "Never mind" in `muted` on the right for a left swipe. Past 28% of its width, or a quick flick, it flies off; otherwise it springs back. The next post's card rises in.
+- **Buttons:** below the card, side by side: outline **Never mind** (×) and primary **Add to queue** (+), which reads "In your queue" (✓) for a post that's already added. ← and → do the same, Escape closes. A screen reader hears how to swipe.
+- **Reduced motion:** no fly-off, tilt animation or rise; the next card just appears.
 
 ### 12. Settings · artboard "Settings …"
 
