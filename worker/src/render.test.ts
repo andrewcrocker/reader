@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import app, { type Env } from './index';
-import { applyReservation, combineStatus, parseRenderRequest, quotaDay, splitParts, stripHeaderFrames, type Reservation } from './render';
+import { applyReservation, capAlertText, combineStatus, parseRenderRequest, quotaDay, splitParts, stripHeaderFrames, type Reservation } from './render';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -177,5 +177,21 @@ describe('/render', () => {
   it('needs the app secret', async () => {
     const { env } = fakeEnv();
     expect((await app.request('/render', { method: 'POST', body }, env, ctx)).status).toBe(401);
+  });
+});
+
+describe('capAlertText', () => {
+  const r: Reservation = { ok: false, used: 330_000, cap: 330_000, alert: 100, retryAt: Date.UTC(2026, 11, 13) };
+  it('says how to double the cap for a day and put it back', () => {
+    const text = capAlertText(r);
+    expect(text).toContain('budget of 330,000 characters is used up');
+    expect(text).toContain('--var DAILY_CHAR_CAP:660000');
+    expect(text).toContain('npm run deploy:worker');
+    expect(text).toContain('Refresh');
+  });
+  it('keeps the 80% email to one line', () => {
+    expect(capAlertText({ ...r, ok: true, used: 264_000, alert: 80 })).toBe(
+      "Reader has used 264,000 of today's 330,000 voice characters. It resets Sun, 13 Dec 2026 00:00:00 GMT.",
+    );
   });
 });

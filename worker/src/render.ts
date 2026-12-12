@@ -375,15 +375,28 @@ function hasTag(frame: Uint8Array): boolean {
   return false;
 }
 
+/**
+ * The alert email's text. Running out is rare, so that email says how to raise the budget for one day and
+ * put it back: a deploy with `--var` changes the cap at once, and the next normal deploy restores wrangler.toml's.
+ */
+export function capAlertText(r: Reservation): string {
+  const resets = new Date(r.retryAt).toUTCString();
+  if (r.alert !== 100) {
+    return `Reader has used ${r.used.toLocaleString('en-US')} of today's ${r.cap.toLocaleString('en-US')} voice characters. It resets ${resets}.`;
+  }
+  return [
+    `Reader refused a voice request: today's budget of ${r.cap.toLocaleString('en-US')} characters is used up. Articles wait and finish after the reset (${resets}).`,
+    `To raise it for today (this doubles it; every extra character is billed), run from the repo root:\n  npx wrangler deploy --config worker/wrangler.toml --var DAILY_CHAR_CAP:${r.cap * 2}`,
+    'Waiting articles try again within 15 minutes. To start them now, select them in Reader and tap Refresh.',
+    `After the reset, put it back with a normal deploy:\n  npm run deploy:worker`,
+  ].join('\n\n');
+}
+
 /** Email the owner when the daily voice budget hits 80% or runs out (Resend; sends only to its account address). */
 export async function sendCapAlert(env: Pick<RenderEnv, 'RESEND_API_KEY' | 'ALERT_EMAIL'>, r: Reservation): Promise<void> {
   if (!env.RESEND_API_KEY || !env.ALERT_EMAIL) return;
   const pct = r.alert === 100 ? 'used up' : '80% used';
-  const resets = new Date(r.retryAt).toUTCString();
-  const text =
-    r.alert === 100
-      ? `Reader refused a voice request: today's budget of ${r.cap.toLocaleString('en-US')} characters is used up. Articles wait and finish after the reset (${resets}).`
-      : `Reader has used ${r.used.toLocaleString('en-US')} of today's ${r.cap.toLocaleString('en-US')} voice characters. It resets ${resets}.`;
+  const text = capAlertText(r);
   await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
