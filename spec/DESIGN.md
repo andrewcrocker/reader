@@ -409,11 +409,13 @@ One level into Subscriptions, opened from a blog's row. The tab bar stays.
 
 The blog's posts as big cards, opened by tapping a post. It slides up from the bottom of the screen over the list, which is blurred behind it.
 
-- **Background:** the `scrim` at about half strength with an 18 px blur, so the list shows through as a soft blur.
+- **Background:** the list blurred (16 px) under the `scrim` at about 40% strength. The blur is its own layer and fades in and out by its radius, not its opacity, because Chrome on Android drops a backdrop blur while an element's opacity is animating.
 - **Cards:** `surface-sheet`, 24 radius, the cover shadow, up to 560 wide with 20 px either side, filling the height above the buttons. The cards on either side peek in at the edges. A head with the blog's name, the date, and "In your queue" or "Skipped" when it applies (13, `muted`), over the title (Literata 22, 600), a `line` rule, then the text in Literata 18 that scrolls inside the card. While it loads, five grey bars. Offline or unreadable: why, plus **Try again** and **Open the post**. A post that may be cut off gets a `fill` note: "This may be only part of the post."
 - **Swipe sideways:** the cards follow the finger. Let go past 30% of a card, or with a flick, and it glides on to the next card, faster after a faster flick, and lands with a little momentum. Anything less springs back with a small overshoot. Past the first or last card the drag gives about a third of the finger's travel, like a rubber band.
 - **Swipe up or down:** the whole carousel follows and the background clears as it goes. Past 110 px, or with a flick, it slides off that way and closes; otherwise it springs back. On a card whose text can still scroll that way, the text scrolls first.
-- **Buttons:** below the cards, side by side: outline **Never mind** (×) and primary **Add to queue** (+), which reads "Added" (✓) for a post that's already added. Add to queue flies the card off to the right with a tilt, Never mind to the left, while the buttons and background fade; then the carousel closes and the list shows the result. ← and → move between cards, Escape closes. A screen reader hears how to swipe.
+- **Buttons:** below the cards, side by side, depending on the post:
+  - Not added, or skipped: outline **Never mind** (×) and primary **Add to queue** (+).
+  - Added: outline **Remove** (trash) and primary **Added** (✓). Remove takes the article out of the queue, with an Undo snackbar ("Removed from your queue"), and the post goes back to skipped. Add to queue flies the card off to the right with a tilt, Never mind and Remove to the left, while the buttons and background fade; then the carousel closes and the list shows the result. ← and → move between cards, Escape closes. A screen reader hears how to swipe.
 - **Reduced motion:** no slide-up, glide or fly-off; cards change and the carousel closes at once.
 
 ### 12. Settings · artboard "Settings …"

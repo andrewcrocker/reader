@@ -1,6 +1,7 @@
 import { db, getSettings, type Feed, type FeedItem, type Settings } from '../db';
 import { ExtractError, fetchHtml } from '../pipeline/extract';
 import { addUrl } from '../pipeline/runner';
+import { softDelete, type Undo } from '../queue/actions';
 import { wpcomFeed, wpcomFeedUrl } from '../pipeline/wpcom';
 import { discoverFeed, FeedError, probeLinkBase, type Discovered, type FetchText } from './discover';
 import { diffItems, idsToPrune, isDue, rebaseLink, urlKey, WINDOW } from './diff';
@@ -227,6 +228,28 @@ export async function dismissFeedItem(itemId: string): Promise<void> {
     i.dismissedAt = now;
     i.seenAt ??= now;
   });
+}
+
+/**
+ * "Remove" on the preview card of a post that's already added: deletes its article (soft, so the
+ * snackbar can undo it; the caller purges it when the snackbar goes) and leaves the post skipped,
+ * as if the user had said Never mind. The post lets go of the article, or it would count as played
+ * and drop out of the Unplayed list. Null if the post has no article.
+ */
+export async function removeFeedItem(itemId: string): Promise<{ articleId: string; undo: Undo } | null> {
+  const item = await db.feedItems.get(itemId);
+  if (!item?.articleId) return null;
+  const { articleId, dismissedAt } = item;
+  const restore = await softDelete([articleId]);
+  const now = Date.now();
+  await db.feedItems.update(itemId, { articleId: undefined, dismissedAt: now, seenAt: item.seenAt ?? now });
+  return {
+    articleId,
+    undo: async () => {
+      await restore();
+      await db.feedItems.update(itemId, { articleId, dismissedAt });
+    },
+  };
 }
 
 /** Removes a subscription and its posts. Articles already added stay. Returns the undo. */

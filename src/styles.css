@@ -680,8 +680,17 @@ textarea.input { height: auto; padding: 12px 14px; font: 400 15px/1.5 var(--seri
 .row.dismissed .row-title { font-weight: 400; color: var(--past); }
 .row.dismissed .row-meta { color: var(--past); }
 
-.scrim.blur { background: color-mix(in srgb, var(--scrim) 55%, transparent); backdrop-filter: blur(18px) saturate(1.15); -webkit-backdrop-filter: blur(18px) saturate(1.15); }
-.scrim.out { opacity: 0; transition: opacity 240ms var(--ease); }
+/* The list blurred behind the carousel. Its own layer, and it fades by its blur radius, never its opacity:
+   Chrome on Android drops a backdrop blur on an element whose opacity is animating. */
+.post-blur {
+  position: fixed; inset: 0; z-index: 40;
+  background-color: color-mix(in srgb, var(--scrim) 40%, transparent);
+  backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  animation: blur-in 320ms var(--ease);
+  transition: backdrop-filter 240ms var(--ease), -webkit-backdrop-filter 240ms var(--ease), background-color 240ms var(--ease);
+}
+.post-blur.out { background-color: transparent; backdrop-filter: blur(0) saturate(1); -webkit-backdrop-filter: blur(0) saturate(1); }
+@keyframes blur-in { from { background-color: transparent; backdrop-filter: blur(0) saturate(1); -webkit-backdrop-filter: blur(0) saturate(1); } }
 
 /* The carousel: a track of cards (only the current one and its neighbors are drawn), with the buttons under it. */
 .post-deck { position: fixed; inset: 0; z-index: 41; pointer-events: none; outline: none; animation: post-in 380ms cubic-bezier(0.2, 0.9, 0.25, 1); }
@@ -710,4 +719,4 @@ textarea.input { height: auto; padding: 12px 14px; font: 400 15px/1.5 var(--seri
 .post-card-actions.out { opacity: 0; }
 .post-card-actions .btn { flex: 1; white-space: nowrap; }
 .post-card-actions .btn.outline { background: var(--surface-sheet); }
-@media (prefers-reduced-motion: reduce) { .post-deck, .post-card-line { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .post-deck, .post-blur, .post-card-line { animation: none; } }

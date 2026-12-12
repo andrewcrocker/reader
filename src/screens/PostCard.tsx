@@ -5,7 +5,8 @@ import type { FeedItem } from '../db';
 import { shortDate } from '../feeds/format';
 import { listPosts, type PostShow } from '../feeds/list';
 import { loadPreview, postLink, type Preview } from '../feeds/preview';
-import { addFeedItem, dismissFeedItem } from '../feeds/store';
+import { addFeedItem, dismissFeedItem, removeFeedItem } from '../feeds/store';
+import { purgeDeleted } from '../queue/actions';
 import { Icon } from '../ui/Icon';
 import { dismisses, glideMs, lockAxis, rubber, settle, velocity, type Axis } from './carousel';
 
@@ -109,13 +110,20 @@ export function PostCard({ itemId: firstId }: { itemId: string }) {
     setTimeout(leave, CLOSE_MS);
   };
 
-  /** The buttons. The choice is made at once; the card flies off its way and the carousel closes. */
+  /**
+   * The buttons. The choice is made at once; the card flies off its way and the carousel closes.
+   * The left button is Never mind for a post that isn't added, and Remove (out of the queue, with Undo) for one that is.
+   */
   const choose = (choice: 'add' | 'skip') => {
     if (!current || closing || busy.current) return;
     if (choice === 'add') {
       addFeedItem(current.item)
         .then(({ existed }) => showSnack({ text: existed ? 'Already in your queue' : 'Saved to your queue' }))
         .catch(() => showSnack({ text: 'Couldn’t add that post. Try again.' }));
+    } else if (current.state.added) {
+      void removeFeedItem(current.item.id).then(
+        (r) => r && showSnack({ text: 'Removed from your queue', actions: [{ label: 'Undo', run: r.undo }], onDone: () => void purgeDeleted([r.articleId]) }),
+      );
     } else {
       void dismissFeedItem(current.item.id);
     }
@@ -255,11 +263,13 @@ export function PostCard({ itemId: firstId }: { itemId: string }) {
   if (!current) return null;
   // The current card and one either side: enough to drag into, and their text loads while you read.
   const shown = posts.map((p, i) => ({ ...p, i })).slice(Math.max(0, index - 1), index + 2);
-  const fade: CSSProperties | undefined = closing ? undefined : dy ? { opacity: Math.max(0.15, 1 - Math.abs(dy) / 500) } : undefined;
+  // Dragging up or down clears the blur as it goes (by its radius, not opacity: see `.post-blur`).
+  const clear = Math.min(1, Math.abs(dy) / 500);
+  const fade: CSSProperties | undefined = closing || !dy ? undefined : { backdropFilter: `blur(${16 * (1 - clear)}px)`, WebkitBackdropFilter: `blur(${16 * (1 - clear)}px)`, transition: 'none' };
 
   return (
     <>
-      <div className={`scrim blur${closing ? ' out' : ''}`} style={fade} onClick={() => close(1)} aria-hidden="true" />
+      <div className={`post-blur${closing ? ' out' : ''}`} style={fade} onClick={() => close(1)} aria-hidden="true" />
       <div ref={deck} className="post-deck" role="dialog" aria-modal="true" aria-label={`Preview: ${current.item.title}`} aria-describedby="post-deck-hint" tabIndex={-1}>
         <div className="post-deck-move" style={{ transform: dy ? `translateY(${dy}px)` : undefined, transition: lift }}>
           <div
@@ -298,8 +308,8 @@ export function PostCard({ itemId: firstId }: { itemId: string }) {
           </p>
           <div className={`post-card-actions${closing ? ' out' : ''}`}>
             <button className="btn outline" onClick={() => choose('skip')}>
-              <Icon name="close" size={20} />
-              Never mind
+              <Icon name={current.state.added ? 'trash' : 'close'} size={20} />
+              {current.state.added ? 'Remove' : 'Never mind'}
             </button>
             <button className="btn primary" onClick={() => choose('add')}>
               <Icon name={current.state.added ? 'check' : 'add'} size={20} stroke={2} />

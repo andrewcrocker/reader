@@ -229,6 +229,7 @@ The feed is stored under the address it ended up at, so `http://` and `https://`
 - **Swipe up or down** (or Escape, or a tap outside the cards) closes the carousel. While the text can still scroll that way, the swipe scrolls it instead.
 - **Add to queue** adds the post exactly like Add, then the carousel closes.
 - **Never mind** sets the post's `dismissedAt` and marks it seen, then the carousel closes. The post stays in the list, greyed out, with "Skipped" in its meta line. Adding it later clears `dismissedAt`.
+- **Remove** takes Never mind's place on a post that's already added. It deletes the post's article, with an Undo snackbar ("Removed from your queue"), and leaves the post skipped, as if Never mind had been chosen. The post lets go of the article (`articleId` cleared), or it would count as played and leave the Unplayed list. Undo puts both back (`removeFeedItem()` in `feeds/store.ts`).
 - Offline, or if the page can't be read, the card says why and links to the post.
 
 `dismissedAt` lives on the stored post, so it goes when the post is trimmed (newest 40 per feed kept). Nothing else needs cleaning up.
