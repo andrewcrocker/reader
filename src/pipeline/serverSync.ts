@@ -1,6 +1,7 @@
 import { db, getSettings, type Article } from '../db';
 import { deleteJob, fetchChunkBytes, isCacheable, jobStatus, ServerBusyError, ServerUnavailableError, submitJob } from '../tts/server';
 import { DEFAULT_VOICE, isVoice } from '../tts/voices';
+import { withLock } from './locks';
 
 // The part of server voices that needs no DOM or audio APIs, so the page and the service worker
 // (src/sw.ts) share it: sending articles to the Worker, and downloading finished chunks. Locks keep
@@ -15,11 +16,7 @@ export class ServerWaitError extends Error {}
 /** The job failed for good on the server. */
 export class ServerJobFailedError extends Error {}
 
-/** Runs `fn` holding a lock shared by every copy of the app and its service worker. */
-export async function withLock<T>(name: string, fn: () => Promise<T>): Promise<T> {
-  if (typeof navigator !== 'undefined' && 'locks' in navigator) return navigator.locks.request(name, fn) as Promise<T>;
-  return fn();
-}
+export { withLock } from './locks';
 
 const voiceFor = (a: Article) => (a.voice && isVoice(a.voice) ? a.voice : DEFAULT_VOICE);
 
@@ -48,7 +45,7 @@ function scheduleRetry(at: number) {
  * refusal: when the day's budget is spent, every waiting article gets the same `busyUntil`.
  */
 export async function submitPending(only?: string[]): Promise<void> {
-  await withLock('read-aloud-submit', async () => {
+  await withLock('read-aloud-submit', async (held) => {
     const now = Date.now();
     // Read inside the lock: another copy may have just sent some of these.
     const all = only ? (await db.articles.bulkGet(only)).filter((a): a is Article => !!a) : await db.articles.toArray();
@@ -59,6 +56,9 @@ export async function submitPending(only?: string[]): Promise<void> {
     const s = await getSettings();
     if (s.engineKind !== 'server') return;
     for (const a of pending) {
+      // Another copy took over (this one was paused in the background), or sent this one meanwhile.
+      if (held.lost) return;
+      if ((await db.articles.get(a.id))?.serverJob) continue;
       // Only what's missing: a retry after a failed job keeps the chunks already collected.
       const have = await chunksOnDevice(a.id);
       const missing = (a.chunks ?? []).filter((c) => !have.has(c.i));

@@ -7,6 +7,7 @@ import { failure, fetchStep as fetchShared, withIntro } from './background';
 import { renderArticle } from './render';
 import { collectArticle, ServerWaitError, setRetryHandler, submitPending } from './serverRender';
 import { deleteJob } from '../tts/server';
+import { withLock, type Held } from './locks';
 
 // Two loops, each working through the queue in order: one fetches and extracts pages, one renders
 // audio (one article at a time). They run side by side so a long render never holds up a fetch.
@@ -239,6 +240,8 @@ async function run(name: LoopName): Promise<void> {
 }
 
 const IDLE_UNLOAD_MS = 60_000;
+/** The render lock while this page holds it. */
+let renderHeld: Held | null = null;
 let idleUnload: ReturnType<typeof setTimeout> | undefined;
 
 /**
@@ -263,8 +266,14 @@ async function renderExclusively(work: () => Promise<void>): Promise<void> {
       }, IDLE_UNLOAD_MS);
     }
   };
-  if ('locks' in navigator) await navigator.locks.request('read-aloud-render', body);
-  else await body();
+  await withLock('read-aloud-render', async (held) => {
+    renderHeld = held;
+    try {
+      await body();
+    } finally {
+      renderHeld = null;
+    }
+  });
 }
 
 const live = async () => (await db.articles.orderBy('queueOrder').toArray()).filter((a) => !a.deletedAt);
@@ -279,6 +288,8 @@ async function fetchStep(): Promise<boolean> {
 
 /** Renders the next article (one at a time, in queue order). Returns false when there's nothing to do. */
 async function renderStep(): Promise<boolean> {
+  // Another copy in front took over building audio: stop here and let it.
+  if (renderHeld?.lost) return false;
   const all = await live();
   const settings = await getSettings();
   const server = settings.engineKind === 'server';
