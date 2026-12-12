@@ -83,8 +83,3 @@ export function listPosts(feedId: string, items: FeedItem[], articles: (ArticleL
   return { all, posts: all.map((item) => ({ item, state: postState(item, byId) })).filter((p) => showsPost(p.state, show)) };
 }
 
-/** The post a swipe moves on to: the next one down the list that hasn't been added or swiped away. */
-export function nextPost(posts: Post[], afterId: string): Post | undefined {
-  const at = posts.findIndex((p) => p.item.id === afterId);
-  return posts.slice(at + 1).find((p) => !p.state.added && !p.state.dismissed);
-}

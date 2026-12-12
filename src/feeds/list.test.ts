@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Feed } from '../db';
 import type { FeedItem } from '../db';
-import { listPosts, nextPost, postState, showsPost, summarizeFeeds, type PostShow } from './list';
+import { listPosts, postState, showsPost, summarizeFeeds, type PostShow } from './list';
 
 const feed = (id: string, title: string, addedAt = 0): Feed => ({ id, title, feedUrl: `https://${id}.example/feed`, addedAt });
 const post = (feedId: string, publishedAt: number | undefined, seen = true, firstSeenAt = 1) => ({ feedId, publishedAt, firstSeenAt, seenAt: seen ? 5 : null });
@@ -86,7 +86,7 @@ describe('postState and showsPost', () => {
   });
 });
 
-describe('listPosts and nextPost', () => {
+describe('listPosts', () => {
   const item = (id: string, publishedAt: number, extra: Partial<FeedItem> = {}): FeedItem => ({ id, feedId: 'f', link: `https://x.example/${id}`, title: id, publishedAt, firstSeenAt: 1, seenAt: 1, ...extra });
   const items = [item('old', 10), item('new', 40), item('added', 30, { articleId: 'a1' }), item('skipped', 20, { dismissedAt: 5 }), item('older', 5), { ...item('other', 99), feedId: 'g' }];
   const articles = [{ id: 'a1' }];
@@ -96,18 +96,5 @@ describe('listPosts and nextPost', () => {
     expect(all.map((i) => i.id)).toEqual(['new', 'added', 'skipped', 'old', 'older']);
     expect(posts.find((p) => p.item.id === 'added')!.state.added).toBe(true);
     expect(posts.find((p) => p.item.id === 'skipped')!.state.dismissed).toBe(true);
-  });
-
-  it('moves on past posts already added or swiped away', () => {
-    expect(nextPost(posts, 'new')!.item.id).toBe('old');
-    expect(nextPost(posts, 'old')!.item.id).toBe('older');
-  });
-
-  it('has nothing after the last post', () => {
-    expect(nextPost(posts, 'older')).toBeUndefined();
-  });
-
-  it('starts from the top for a post no longer listed', () => {
-    expect(nextPost(posts, 'gone')!.item.id).toBe('new');
   });
 });

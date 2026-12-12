@@ -401,18 +401,20 @@ One level into Subscriptions, opened from a blog's row. The tab bar stays.
   - **Add:** a 48 icon button at the end, a plus in a ring, in `accent` (`aria-label` "Add <title> to your queue"). A snackbar says "Saved to your queue". A post that's already an article isn't added twice: the snackbar says "Already in your queue".
   - **Added:** the button becomes a filled `accent` disc with a check, which isn't a button ("Added to your queue").
   - **Played and favorite:** each post has two states, added or not and played or not, and they show separately. A played post has a `muted` 400-weight title, like a played row in Up next, and its meta line starts "Played ·". A favorite has a small filled `accent` heart and "Favorite ·" there. The button at the end still says whether it is in the queue: a played post that was cleared from the queue shows Add again.
-  - **Skipped:** a post swiped away from its preview card has a `past`-colored 400-weight title and meta, and its meta line includes "Skipped ·". Its Add button stays, and tapping the post opens its card again.
-  - **Tap:** the title and meta are one button that opens the post's preview card (§11a). The Add button still adds straight away.
+  - **Skipped:** a post set aside with Never mind in the preview carousel has a `past`-colored 400-weight title and meta, and its meta line includes "Skipped ·". Its Add button stays, and tapping the post opens the carousel on it again.
+  - **Tap:** the title and meta are one button that opens the preview carousel on that post (§11a). The Add button still adds straight away.
 - **Empty:** a `muted` line: "No posts yet.", or for a view with nothing in it "No unplayed posts.", "No played posts yet.", "No favorites from this blog yet."
 
-### 11a. Post preview card
+### 11a. Post preview carousel
 
-A big card over the blog's posts, on a `scrim`, opened by tapping a post.
+The blog's posts as big cards, opened by tapping a post. It slides up from the bottom of the screen over the list, which is blurred behind it.
 
-- **Card:** `surface-sheet`, 24 radius, the cover shadow, up to 560 wide, filling the height above the buttons. A head with the blog's name and date (13, `muted`) over the title (Literata 22, 600), a `line` rule, then the text in Literata 18 that scrolls inside the card. While it loads, five grey bars. Offline or unreadable: why, plus **Try again** and **Open the post**. A post that may be cut off gets a `fill` note: "This may be only part of the post."
-- **Swipe:** the card follows a sideways drag and tilts with it (1° per 24 px). Up and down scrolls the text. A stamp fades in as it leans: "Add to queue" in `accent` on the left for a right swipe, "Never mind" in `muted` on the right for a left swipe. Past 28% of its width, or a quick flick, it flies off; otherwise it springs back. The next post's card rises in.
-- **Buttons:** below the card, side by side: outline **Never mind** (×) and primary **Add to queue** (+), which reads "In your queue" (✓) for a post that's already added. ← and → do the same, Escape closes. A screen reader hears how to swipe.
-- **Reduced motion:** no fly-off, tilt animation or rise; the next card just appears.
+- **Background:** the `scrim` at about half strength with an 18 px blur, so the list shows through as a soft blur.
+- **Cards:** `surface-sheet`, 24 radius, the cover shadow, up to 560 wide with 20 px either side, filling the height above the buttons. The cards on either side peek in at the edges. A head with the blog's name, the date, and "In your queue" or "Skipped" when it applies (13, `muted`), over the title (Literata 22, 600), a `line` rule, then the text in Literata 18 that scrolls inside the card. While it loads, five grey bars. Offline or unreadable: why, plus **Try again** and **Open the post**. A post that may be cut off gets a `fill` note: "This may be only part of the post."
+- **Swipe sideways:** the cards follow the finger. Let go past 30% of a card, or with a flick, and it glides on to the next card, faster after a faster flick, and lands with a little momentum. Anything less springs back with a small overshoot. Past the first or last card the drag gives about a third of the finger's travel, like a rubber band.
+- **Swipe up or down:** the whole carousel follows and the background clears as it goes. Past 110 px, or with a flick, it slides off that way and closes; otherwise it springs back. On a card whose text can still scroll that way, the text scrolls first.
+- **Buttons:** below the cards, side by side: outline **Never mind** (×) and primary **Add to queue** (+), which reads "Added" (✓) for a post that's already added. Add to queue flies the card off to the right with a tilt, Never mind to the left, while the buttons and background fade; then the carousel closes and the list shows the result. ← and → move between cards, Escape closes. A screen reader hears how to swipe.
+- **Reduced motion:** no slide-up, glide or fly-off; cards change and the carousel closes at once.
 
 ### 12. Settings · artboard "Settings …"
 

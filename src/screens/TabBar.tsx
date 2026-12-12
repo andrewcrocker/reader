@@ -37,11 +37,9 @@ export function TabBar() {
 
 /** The foot of a list screen: snackbar, then the mini player, then the tab bar. */
 export function Dock() {
-  // A post's preview card covers the dock, so it shows the snackbar itself.
-  const covered = useUi().sheet?.kind === 'post';
   return (
     <div className="dock has-tabs">
-      {!covered && <Snackbar />}
+      <Snackbar />
       <MiniPlayer />
       <TabBar />
     </div>
