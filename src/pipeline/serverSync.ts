@@ -1,5 +1,5 @@
 import { db, getSettings, type Article } from '../db';
-import { deleteJob, fetchChunkBytes, isCacheable, jobStatus, ServerBusyError, ServerUnavailableError, submitJob } from '../tts/server';
+import { deleteJob, fetchChunkBytes, isCacheable, jobStatus, ServerBusyError, ServerRefusedError, ServerUnavailableError, submitJob } from '../tts/server';
 import { DEFAULT_VOICE, isVoice } from '../tts/voices';
 import { withLock } from './locks';
 
@@ -46,8 +46,9 @@ function scheduleRetry(at: number) {
 }
 
 /**
- * Sends every queued article that has text but no job yet (or just `only`). Stops at the first
- * refusal: when the day's budget is spent, every waiting article gets the same `busyUntil`.
+ * Sends every queued article that has text but no job yet (or just `only`). An article the server
+ * won't take is marked failed and the rest go on. Stops when the server is busy or can't be reached:
+ * when the day's budget is spent, every waiting article gets the same `busyUntil`.
  */
 export async function submitPending(only?: string[]): Promise<void> {
   await withLock('read-aloud-submit', async (held) => {
@@ -72,6 +73,11 @@ export async function submitPending(only?: string[]): Promise<void> {
         const job = await submitJob(s, voiceFor(a), missing, isCacheable(a));
         await db.articles.update(a.id, { serverJob: job, busyUntil: undefined });
       } catch (err) {
+        if (err instanceof ServerRefusedError) {
+          // This article's own problem: one that stays queued would be sent first every time and hold up the rest.
+          await db.articles.update(a.id, { status: 'failed', error: err.message, errorKind: 'audio', busyUntil: undefined });
+          continue;
+        }
         if (err instanceof ServerBusyError) {
           const at = recheckAt(err.retryAt, Date.now());
           await db.articles.where('id').anyOf(pending.map((p) => p.id)).modify((p) => {

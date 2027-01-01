@@ -574,7 +574,7 @@ The friend test: share an article, close the app, and it should be ready to play
 - **Background Sync** (`reader-work`). When the page is hidden with work left (text to fetch, articles to send, audio to download), it registers a one-off sync. Chrome runs it once the app is closed (and when the connection comes back). If the server is still rendering when time runs out, the sync fails on purpose so Chrome retries later with backoff.
 - **Periodic Background Sync** (`reader-refresh`, about every 3 hours, installed app on Android, if Chrome grants it based on engagement) picks up anything else.
 
-Each run, under a 4-minute budget: extract waiting articles (with linkedom standing in for `DOMParser`, §5), send them to the voice server (`submitPending`, holding a Web Lock so the page and the worker never send the same article twice), then download finished chunks. A service worker can't decode audio, so it stores the MP3 bytes in `serverAudio`; once it has every chunk it tells the server to delete its copy. When the app opens, the page decodes those locally (no network needed) into `renderedChunks`, builds the file, and streams meanwhile (§6.2). The service worker also messages any open page when it finishes, so the page collects right away.
+Each run, under a 4-minute budget: extract waiting articles (with linkedom standing in for `DOMParser`, §5), send them to the voice server (`submitPending`, holding a Web Lock so the page and the worker never send the same article twice; an article the server refuses is marked failed and the rest go on), then download finished chunks. A service worker can't decode audio, so it stores the MP3 bytes in `serverAudio`; once it has every chunk it tells the server to delete its copy. When the app opens, the page decodes those locally (no network needed) into `renderedChunks`, builds the file, and streams meanwhile (§6.2). The service worker also messages any open page when it finishes, so the page collects right away.
 
 **One copy at a time.** Fetching, sending to the voice server and building audio each hold a Web Lock (`pipeline/locks.ts`), so only one copy of the app does each: the installed app, a browser tab or the service worker. Chrome pauses a page in the background, and a paused page keeps its locks. So the copy on screen takes a lock over from whoever holds it, including when it comes back to the front while waiting. The copy it was taken from stops at its next step. Before sending an article, the sender checks again that no other copy has sent it. The service worker never takes over.
 
@@ -628,7 +628,7 @@ POST /render   { voice, chunks: [{ i, text }], cacheable? }  // voice: af_heart 
                                                       // cacheable: true only for URL articles; used only if VOICE_CACHE is on (§6.4)
   → 202 { job, chunks }
   → 429 { error: "busy", retryAt }                  // day's voice budget spent
-  → 400 { error }                                   // bad voice, empty/too long chunk, >400 chunks
+  → 400 { error }                                   // bad voice, empty/too long chunk, >720 chunks
 GET    /render/:job      → 200 { status, ready: [{ i, sec }] }   // status from the Workflow; chunks served from the voice cache are ready from the start
 GET    /render/:job/:i   → 200 audio/mpeg (one chunk, header frame stripped) + X-Chunk-Seconds
 DELETE /render/:job      → 204 (deletes the chunks, never the voice cache; an R2 lifecycle rule expires leftovers after 7 days)

@@ -46,7 +46,7 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
  * Looks each chunk up in the cache. A lookup carries `sec` (the length stored with the audio) and `bytes`
  * only for a hit; every lookup carries the chunk's key. `missChars` is what the voice host will be asked
  * to say, which is all the daily budget is charged for. A lookup that fails counts as a miss.
- * Runs in the quota counter (a Durable Object), not in /render: up to 400 lookups and hashes are too much
+ * Runs in the quota counter (a Durable Object), not in /render: up to 720 lookups and hashes are too much
  * CPU for a free-plan request.
  */
 export async function planRender(

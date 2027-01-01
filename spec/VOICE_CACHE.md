@@ -29,8 +29,8 @@ Make each chunk of audio once and let everyone reuse it. A repeat costs nothing 
 
 ## Free-plan limits (Cloudflare docs, checked 2026-11)
 
-- **Subrequests.** A call to R2, KV or D1 is a subrequest. Free allows 50 to the outside and 1,000 to Cloudflare services per invocation, so R2 calls are on the 1,000 side and 400 lookups fit the count. [Workers](https://developers.cloudflare.com/workers/platform/limits/), [Workflows](https://developers.cloudflare.com/workflows/reference/limits/) (same two numbers, 10 ms CPU per step). `PART_SIZE` stays 30: it comes from the 50 outside calls, one per miss.
-- **CPU.** 10 ms per request on Free. Waiting on R2 doesn't count, but 400 hashes and 400 binding calls may not fit, and a request waits on six connections at a time. I couldn't measure it (`wrangler dev` doesn't enforce Free CPU), so `/render` makes one call and the counter does the lookups. [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/limits/) list 30 s of CPU per invocation, but the same page says they "have the same per invocation CPU limits as any Workers do", which is unclear for Free. Watch for CPU errors in the first days.
+- **Subrequests.** A call to R2, KV or D1 is a subrequest. Free allows 50 to the outside and 1,000 to Cloudflare services per invocation, so R2 calls are on the 1,000 side and 720 lookups (the most chunks an article can have) fit the count. [Workers](https://developers.cloudflare.com/workers/platform/limits/), [Workflows](https://developers.cloudflare.com/workflows/reference/limits/) (same two numbers, 10 ms CPU per step). `PART_SIZE` stays 30: it comes from the 50 outside calls, one per miss.
+- **CPU.** 10 ms per request on Free. Waiting on R2 doesn't count, but 720 hashes and 720 binding calls may not fit, and a request waits on six connections at a time. I couldn't measure it (`wrangler dev` doesn't enforce Free CPU), so `/render` makes one call and the counter does the lookups. [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/limits/) list 30 s of CPU per invocation, but the same page says they "have the same per invocation CPU limits as any Workers do", which is unclear for Free. Watch for CPU errors in the first days.
 - **R2.** [Pricing](https://developers.cloudflare.com/r2/pricing/): get and head are class B, put and list class A. [Limits](https://developers.cloudflare.com/r2/platform/limits/): one write a second per key.
 
 ## Streaming
@@ -40,7 +40,7 @@ Make each chunk of audio once and let everyone reuse it. A repeat costs nothing 
 **Public `listen.mp3`: NOT BUILT, pending the copyright decision in #4.** There is no public route. If one is built:
 
 - It serves audio that already exists and never starts a render, so a public link can't spend the voice budget. It must not offer a "does this hash exist" check.
-- Prefer one assembled `article.mp3` over streaming N chunks. Streaming 400 objects means 400 sequential reads, a byte-offset index to answer `Range`, and no easy edge caching. Assemble the file once, when a public listen is first needed (from the cache, or the sharer's file), store it, and let R2 answer `Content-Length` and `Range`, which iOS and Safari want.
+- Prefer one assembled `article.mp3` over streaming N chunks. Streaming 720 objects means 720 sequential reads, a byte-offset index to answer `Range`, and no easy edge caching. Assemble the file once, when a public listen is first needed (from the cache, or the sharer's file), store it, and let R2 answer `Content-Length` and `Range`, which iOS and Safari want.
 - Public listens must not depend on cache entries that can expire. Copy the audio into the list's own storage when it's published or first played, or keep the entries it uses.
 
 ## Owner actions

@@ -28,6 +28,7 @@ const { submitJob } = server;
 vi.mock('../tts/server', async (orig) => ({ ...(await orig<typeof import('../tts/server')>()), ...server }));
 vi.mock('../app/invite', () => ({ noteInviteRejected: vi.fn() }));
 
+const { ServerRefusedError, ServerUnavailableError } = await import('../tts/server');
 const { BUSY_RECHECK_MS, downloadChunks, recheckAt, submitPending } = await import('./serverSync');
 
 const chunks = [{ i: 0, text: 'Hello.', sentenceStart: 0, sentenceCount: 1, pauseAfter: 0.5 }];
@@ -54,6 +55,25 @@ describe('submitPending', () => {
     expect(await sentCacheable(article('file', { source: 'file', url: '' }))).toBe(false);
     submitJob.mockClear();
     expect(await sentCacheable(article('pasted-over', { pastedText: 'full text' }))).toBe(false);
+  });
+  it('marks an article the server refuses as failed and sends the ones behind it', async () => {
+    fake.rows.set('long', { ...article('long', { queueOrder: 1 }) });
+    fake.rows.set('next', { ...article('next', { queueOrder: 2 }) });
+    submitJob.mockRejectedValueOnce(new ServerRefusedError('too many chunks'));
+    await submitPending();
+    expect(fake.rows.get('long')).toMatchObject({ status: 'failed', errorKind: 'audio', error: 'too many chunks' });
+    expect(fake.rows.get('next')).toMatchObject({ status: 'extracted', serverJob: 'job-1' });
+  });
+  it('leaves everything queued when the server can’t be reached', async () => {
+    fake.rows.set('a', { ...article('a', { queueOrder: 1 }) });
+    fake.rows.set('b', { ...article('b', { queueOrder: 2 }) });
+    submitJob.mockRejectedValueOnce(new ServerUnavailableError('down'));
+    await submitPending();
+    expect(submitJob).toHaveBeenCalledTimes(1);
+    for (const id of ['a', 'b']) {
+      expect(fake.rows.get(id)).toMatchObject({ status: 'extracted' });
+      expect(fake.rows.get(id)).not.toHaveProperty('serverJob');
+    }
   });
 });
 

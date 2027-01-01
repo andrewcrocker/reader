@@ -47,6 +47,7 @@ export async function collectArticle(a: Article, isCancelled: () => boolean): Pr
       await db.articles.update(a.id, { status: 'extracted' });
       await submitPending([a.id]);
       a = (await db.articles.get(a.id)) ?? a;
+      if (a.status === 'failed') return; // refused: the next article can go on
       if (!a.serverJob) throw new ServerWaitError('Not sent to the voice server yet');
       await db.articles.update(a.id, { status: 'rendering' });
     }

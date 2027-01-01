@@ -15,6 +15,9 @@ export class ServerBusyError extends Error {
 /** Couldn't reach the Worker, or it answered with an error that a later try might not hit. */
 export class ServerUnavailableError extends Error {}
 
+/** The Worker won't take this article as it is (too long, say). Sending it again won't help, but other articles are fine. */
+export class ServerRefusedError extends Error {}
+
 export type JobStatus = { status: string; ready: { i: number; sec: number }[] };
 
 const base = (s: Settings) => `${s.proxyUrl.replace(/\/$/, '')}/render`;
@@ -51,8 +54,11 @@ export async function submitJob(s: Settings, voice: string, chunks: Chunk[], cac
   const body = (await res.json().catch(() => ({}))) as { job?: string; error?: string; retryAt?: number };
   if (res.status === 429) throw new ServerBusyError(body.retryAt ?? Date.now() + 3_600_000);
   if (!res.ok || !body.job) {
-    // 400 means the request itself is wrong (a bug), so retrying won't help; anything else might pass later.
-    if (res.status === 400) throw new Error(`Voice server refused the article: ${body.error ?? res.status}`);
+    // 400 means the request itself is wrong, so retrying won't help; anything else might pass later.
+    if (res.status === 400) {
+      const tooLong = /^(too many chunks|article too long)$/.test(body.error ?? '');
+      throw new ServerRefusedError(tooLong ? 'This article is too long to turn into audio.' : `The voice server refused this article: ${body.error ?? res.status}`);
+    }
     throw new ServerUnavailableError(`Voice server error (${res.status})`);
   }
   return body.job;

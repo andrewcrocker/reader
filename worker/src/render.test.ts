@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import app, { type Env } from './index';
-import { applyReservation, capAlertText, combineStatus, parseRenderRequest, quotaDay, splitParts, stripHeaderFrames, type Reservation } from './render';
+import { applyReservation, capAlertText, combineStatus, MAX_CHUNKS, parseRenderRequest, quotaDay, splitParts, stripHeaderFrames, type Reservation } from './render';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -13,6 +13,15 @@ describe('parseRenderRequest', () => {
     expect(parseRenderRequest({ ...ok, cacheable: true })).toEqual({ ...ok, cacheable: true });
     for (const cacheable of [false, 'true', 1, null]) expect(parseRenderRequest({ ...ok, cacheable })).toEqual(ok);
     expect(parseRenderRequest(ok)).not.toHaveProperty('cacheable');
+  });
+  it('takes an hour-long article, up to the chunk limit', () => {
+    const many = (n: number) => ({ ...ok, chunks: Array.from({ length: n }, (_, i) => ({ i, text: 'x'.repeat(160) })) });
+    expect(parseRenderRequest(many(455))).toMatchObject({ voice: 'af_heart' });
+    expect(parseRenderRequest(many(MAX_CHUNKS))).toMatchObject({ voice: 'af_heart' });
+    expect(parseRenderRequest(many(MAX_CHUNKS + 1))).toMatch(/too many chunks/);
+  });
+  it('keeps a job\'s status check under 50 Workflow calls (two a part)', () => {
+    expect(splitParts(Array.from({ length: MAX_CHUNKS })).length * 2).toBeLessThan(50);
   });
   it.each([
     [{ ...ok, voice: 'bf_emma' }, /unknown voice/],

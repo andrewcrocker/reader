@@ -8,7 +8,11 @@ import { cacheStats, splitLookups } from './voiceCache';
 /** Same list as the app's src/tts/voices.ts. */
 export const VOICES = ['af_heart', 'af_bella', 'am_michael'] as const;
 
-export const MAX_CHUNKS = 400;
+/**
+ * Enough for MAX_ARTICLE_CHARS at about 170 characters a chunk, what a long talk transcript averaged. Keeps a job to 24 parts
+ * (PART_SIZE), so reading its status takes at most 48 Workflow calls, under the free plan's 50 a request.
+ */
+export const MAX_CHUNKS = 720;
 export const MAX_CHUNK_CHARS = 600;
 export const MAX_ARTICLE_CHARS = 120_000;
 /** About 33 ten-minute articles a day, which keeps a month under $10 at $0.99 per million characters. */
