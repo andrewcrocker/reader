@@ -11,7 +11,12 @@ export function floatToInt16(f: Float32Array): Int16Array {
 
 /** Wraps mono 16-bit PCM parts (with optional silence between) in a WAV container. */
 export function wavBlob(parts: Int16Array[], sampleRate: number): Blob {
-  const dataBytes = parts.reduce((n, p) => n + p.byteLength, 0);
+  return wavFromBlobs([new Blob(parts.map((p) => p.buffer as ArrayBuffer))], sampleRate);
+}
+
+/** The same for PCM already in Blobs, which needn't all be in memory. */
+export function wavFromBlobs(parts: Blob[], sampleRate: number): Blob {
+  const dataBytes = parts.reduce((n, p) => n + p.size, 0);
   const header = new ArrayBuffer(44);
   const v = new DataView(header);
   const str = (o: number, s: string) => [...s].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
@@ -28,7 +33,7 @@ export function wavBlob(parts: Int16Array[], sampleRate: number): Blob {
   v.setUint16(34, 16, true);
   str(36, 'data');
   v.setUint32(40, dataBytes, true);
-  return new Blob([header, ...parts.map((p) => p.buffer as ArrayBuffer)], { type: 'audio/wav' });
+  return new Blob([header, ...parts], { type: 'audio/wav' });
 }
 
 export function silence(seconds: number, sampleRate: number): Int16Array {

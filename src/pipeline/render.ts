@@ -1,6 +1,6 @@
 import { db, type Article } from '../db';
-import { floatToInt16, silence, SAMPLE_RATE, wavBlob } from '../audio/pcm';
-import { encodeMp3 } from '../audio/encode';
+import { floatToInt16, silence, SAMPLE_RATE, wavFromBlobs } from '../audio/pcm';
+import { Mp3File } from '../audio/encode';
 import { saveAudio } from '../audio/storage';
 import type { KokoroEngine } from '../tts/engine';
 import { placeChunk } from './timeline';
@@ -40,31 +40,45 @@ export async function renderArticle(article: Article, getEngine: () => Promise<K
 /** Joins every saved chunk into one audio file with sentence timings. Used by on-device and server renders. */
 export async function finalize(article: Article): Promise<void> {
   const chunks = article.chunks!;
-  const rows = await db.renderedChunks.where('articleId').equals(article.id).sortBy('i');
-  if (rows.length !== chunks.length) throw new Error(`expected ${chunks.length} chunks, found ${rows.length}`);
+  const key = (i: number): [string, number] => [article.id, i];
+  const found = await db.renderedChunks.where('articleId').equals(article.id).count();
+  if (found !== chunks.length) throw new Error(`expected ${chunks.length} chunks, found ${found}`);
 
-  const sampleRate = rows[0]?.sampleRate ?? SAMPLE_RATE;
-  const parts: Int16Array[] = [];
+  const sampleRate = (await db.renderedChunks.get(key(chunks[0].i)))?.sampleRate ?? SAMPLE_RATE;
   const sentences = article.sentences.map((s) => ({ ...s }));
   let t = 0;
-
-  for (const chunk of chunks) {
-    const pcm = new Int16Array(rows[chunk.i].pcm);
-    const dur = pcm.length / sampleRate;
-    placeChunk(sentences, chunk, t, dur);
-    parts.push
-(pcm, silence(chunk.pauseAfter, sampleRate));
-    t += dur + chunk.pauseAfter;
-  }
+  // One chunk in memory at a time: a few hours of PCM is more than a phone's page can hold.
+  const eachPiece = async (use: (pcm: Int16Array<ArrayBuffer>) => Promise<void> | void) => {
+    t = 0;
+    for (const chunk of chunks) {
+      const row = await db.renderedChunks.get(key(chunk.i));
+      if (!row) throw new Error(`chunk ${chunk.i} is missing`);
+      const speech = new Int16Array(row.pcm);
+      const pause = silence(chunk.pauseAfter, sampleRate);
+      const pcm = new Int16Array(speech.length + pause.length);
+      pcm.set(speech);
+      const dur = speech.length / sampleRate;
+      placeChunk(sentences, chunk, t, dur);
+      t += dur + chunk.pauseAfter;
+      await use(pcm);
+    }
+  };
 
   let blob: Blob;
   let ext = 'mp3';
+  let mp3: Mp3File | undefined;
   try {
-    blob = await encodeMp3(parts, sampleRate);
+    const file = (mp3 = new Mp3File(sampleRate));
+    await eachPiece((pcm) => file.append(pcm));
+    blob = await file.finish();
   } catch (err) {
     console.warn('MP3 encode failed, storing WAV', err);
-    blob = wavBlob(parts, sampleRate);
+    const pcm: Blob[] = [];
+    await eachPiece((p) => void pcm.push(new Blob([p])));
+    blob = wavFromBlobs(pcm, sampleRate);
     ext = 'wav';
+  } finally {
+    mp3?.close();
   }
   const audioKey = await saveAudio(article.id, blob, ext);
 
