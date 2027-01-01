@@ -141,12 +141,15 @@ export function applyReservation(
   return { state: s, result: { ok: true, used: s.used, cap, alert, retryAt: resetsAt } };
 }
 
+/** `left` lets the app send shorter articles that still fit. */
+const busyBody = (r: Reservation) => ({ error: 'busy', retryAt: r.retryAt, left: Math.max(0, r.cap - r.used) });
+
 export const chunkKey = (job: string, i: number) => `jobs/${job}/${i}.mp3`;
 const JOB_ID = /^[0-9a-f-]{36}$/;
 
 export function registerRenderRoutes<E extends RenderEnv>(app: Hono<{ Bindings: E }>) {
   /**
-   * POST /render {voice, chunks:[{i,text}], cacheable?} → 202 {job}, or 429 {error:'busy', retryAt} when the day's budget is spent.
+   * POST /render {voice, chunks:[{i,text}], cacheable?} → 202 {job}, or 429 {error:'busy', retryAt, left} when it doesn't fit the day's budget.
    * With VOICE_CACHE on and `cacheable: true`, chunks the voice cache already has are not rendered or charged (voiceCache.ts).
    */
   app.post('/render', async (c) => {
@@ -161,7 +164,7 @@ export function registerRenderRoutes<E extends RenderEnv>(app: Hono<{ Bindings: 
     if (!(parsed.cacheable && cacheEnabled(c.env))) {
       const r = await quota.reserve(charCount(parsed), cap, now);
       if (r.alert) c.executionCtx.waitUntil(sendCapAlert(c.env, r));
-      if (!r.ok) return c.json({ error: 'busy', retryAt: r.retryAt }, 429);
+      if (!r.ok) return c.json(busyBody(r), 429);
 
       const job = crypto.randomUUID();
       const parts = splitParts(parsed.chunks);
@@ -176,7 +179,7 @@ export function registerRenderRoutes<E extends RenderEnv>(app: Hono<{ Bindings: 
     // and reserves the budget for the misses only, so a cached article costs nothing and is never "busy".
     const r = await quota.reserveMisses(parsed.voice, parsed.chunks, cap, now);
     if (r.alert) c.executionCtx.waitUntil(sendCapAlert(c.env, r));
-    if (!r.ok) return c.json({ error: 'busy', retryAt: r.retryAt }, 429);
+    if (!r.ok) return c.json(busyBody(r), 429);
 
     const job = crypto.randomUUID();
     const { hits, misses } = splitLookups(parsed.chunks, r.lookups);
@@ -379,6 +382,9 @@ function hasTag(frame: Uint8Array): boolean {
   return false;
 }
 
+/** Too little left for a typical article, rather than one long article not fitting. */
+const budgetSpent = (r: Reservation) => r.cap - r.used < 10_000;
+
 /**
  * The alert email's text. Running out is rare, so that email says how to raise the budget for one day and
  * put it back: a deploy with `--var` changes the cap at once, and the next normal deploy restores wrangler.toml's.
@@ -389,7 +395,9 @@ export function capAlertText(r: Reservation): string {
     return `Reader has used ${r.used.toLocaleString('en-US')} of today's ${r.cap.toLocaleString('en-US')} voice characters. It resets ${resets}.`;
   }
   return [
-    `Reader refused a voice request: today's budget of ${r.cap.toLocaleString('en-US')} characters is used up. Articles wait and finish after the reset (${resets}).`,
+    budgetSpent(r)
+      ? `Reader refused a voice request: today's budget of ${r.cap.toLocaleString('en-US')} characters is used up. Articles wait and finish after the reset (${resets}).`
+      : `A long article is waiting: it needs more than what's left of today's voice budget (${r.used.toLocaleString('en-US')} of ${r.cap.toLocaleString('en-US')} characters used). Shorter articles still go through. It tries again after the reset (${resets}).`,
     `To raise it for today (this doubles it; every extra character is billed), run from the repo root:\n  npx wrangler deploy --config worker/wrangler.toml --var DAILY_CHAR_CAP:${r.cap * 2}`,
     'Waiting articles try again within 15 minutes. To start them now, select them in Reader and tap Refresh.',
     `After the reset, put it back with a normal deploy:\n  npm run deploy:worker`,
@@ -399,7 +407,7 @@ export function capAlertText(r: Reservation): string {
 /** Email the owner when the daily voice budget hits 80% or runs out (Resend; sends only to its account address). */
 export async function sendCapAlert(env: Pick<RenderEnv, 'RESEND_API_KEY' | 'ALERT_EMAIL'>, r: Reservation): Promise<void> {
   if (!env.RESEND_API_KEY || !env.ALERT_EMAIL) return;
-  const pct = r.alert === 100 ? 'used up' : '80% used';
+  const pct = r.alert !== 100 ? '80% used' : budgetSpent(r) ? 'used up' : 'too low for a long article';
   const text = capAlertText(r);
   await fetch('https://api.resend.com/emails', {
     method: 'POST',

@@ -47,8 +47,8 @@ function scheduleRetry(at: number) {
 
 /**
  * Sends every queued article that has text but no job yet (or just `only`). An article the server
- * won't take is marked failed and the rest go on. Stops when the server is busy or can't be reached:
- * when the day's budget is spent, every waiting article gets the same `busyUntil`.
+ * won't take is marked failed and the rest go on. One that doesn't fit what's left of the day's
+ * budget waits (`busyUntil`), and shorter ones behind it still go. Stops when the server can't be reached.
  */
 export async function submitPending(only?: string[]): Promise<void> {
   await withLock('read-aloud-submit', async (held) => {
@@ -61,6 +61,13 @@ export async function submitPending(only?: string[]): Promise<void> {
     if (!pending.length) return;
     const s = await getSettings();
     if (s.engineKind !== 'server') return;
+    /** Characters left in the day's budget, once the server has said. */
+    let room = Infinity;
+    const wait = async (a: Article, at: number) => {
+      await db.articles.update(a.id, { busyUntil: at });
+      scheduleRetry(at);
+    };
+    let waitUntil = 0;
     for (const a of pending) {
       // Another copy took over (this one was paused in the background), or sent this one meanwhile.
       if (held.lost) return;
@@ -69,9 +76,15 @@ export async function submitPending(only?: string[]): Promise<void> {
       const have = await chunksOnDevice(a.id);
       const missing = (a.chunks ?? []).filter((c) => !have.has(c.i));
       if (!missing.length) continue; // collecting finishes it without a job
+      const chars = missing.reduce((n, c) => n + c.text.length, 0);
+      if (chars > room) {
+        await wait(a, waitUntil);
+        continue;
+      }
       try {
         const job = await submitJob(s, voiceFor(a), missing, isCacheable(a));
         await db.articles.update(a.id, { serverJob: job, busyUntil: undefined });
+        room -= chars;
       } catch (err) {
         if (err instanceof ServerRefusedError) {
           // This article's own problem: one that stays queued would be sent first every time and hold up the rest.
@@ -79,13 +92,12 @@ export async function submitPending(only?: string[]): Promise<void> {
           continue;
         }
         if (err instanceof ServerBusyError) {
-          const at = recheckAt(err.retryAt, Date.now());
-          await db.articles.where('id').anyOf(pending.map((p) => p.id)).modify((p) => {
-            if (!p.serverJob) p.busyUntil = at;
-          });
-          scheduleRetry(at);
+          room = err.left;
+          waitUntil = recheckAt(err.retryAt, Date.now());
+          await wait(a, waitUntil);
+          continue;
         }
-        return; // unreachable or busy: the rest wait too
+        return; // unreachable: the rest wait too
       }
     }
   });

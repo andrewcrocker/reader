@@ -320,9 +320,9 @@ Both engines run the same model (**Kokoro-82M**) and the same three voices, **He
 
 **Default: Kokoro on the server ("Online").** Plan and spike results: the "Server Kokoro plan" doc.
 - The app sends an article's chunks once (`POST /render`); a Cloudflare **Workflow** sends each chunk to a hosted Kokoro API (DeepInfra, $0.99 per million characters) four at a time, strips each MP3's header frame, and stores it in **R2** with its length. Each chunk is a Workflow step, so the job survives crashes and keeps going with the app closed.
-- The app collects finished chunks whenever it's open (polling every 2 s while visible), decodes them to 24 kHz PCM into `renderedChunks` like on-device chunks, then builds the file as usual and deletes the server's copy. Streaming playback works the same.
+- The app collects finished chunks whenever it's open (polling every 2 s while visible), decodes them to 24 kHz PCM into `renderedChunks` like on-device chunks, then builds the file as usual (one chunk in memory at a time, since two hours of PCM is over 350 MB) and deletes the server's copy. Streaming playback works the same.
 - Spike: a 7.9-minute article rendered in 78 s for 0.73¢; requests take 3–12 s each, mostly queueing at the host.
-- **Budget:** one global counter (a Durable Object) allows 330,000 characters a day (about 33 articles, $0.33), which keeps a month under $10. Refused requests get `429 {error:"busy", retryAt}`; the app shows "Voices are busy" and asks again every 15 minutes until the reset (midnight UTC), so a budget the owner raises takes effect without a retry. The owner gets an email (Resend) at 80% and when the budget runs out, once each per day. The second email says how to double the budget for the day with a one-off deploy, and how to put it back after the reset. DeepInfra's own spending limit is the backstop.
+- **Budget:** one global counter (a Durable Object) allows 330,000 characters a day (about 33 articles, $0.33), which keeps a month under $10. An article that doesn't fit what's left gets `429 {error:"busy", retryAt, left}` and waits, while shorter ones that fit still go; the app shows "Voices are busy" and asks again every 15 minutes until the reset (midnight UTC), so a budget the owner raises takes effect without a retry. The owner gets an email (Resend) at 80% and when the budget runs out, once each per day. The second email says how to double the budget for the day with a one-off deploy, and how to put it back after the reset. DeepInfra's own spending limit is the backstop.
 - Article text goes to the voice host; DeepInfra lists zero retention.
 - **Cache (off by default):** an article that was already rendered costs nothing and skips the queue (§6.4).
 
@@ -627,7 +627,7 @@ GET  /archive?url=<encoded>
 POST /render   { voice, chunks: [{ i, text }], cacheable? }  // voice: af_heart | af_bella | am_michael
                                                       // cacheable: true only for URL articles; used only if VOICE_CACHE is on (§6.4)
   → 202 { job, chunks }
-  → 429 { error: "busy", retryAt }                  // day's voice budget spent
+  → 429 { error: "busy", retryAt, left }            // doesn't fit the day's voice budget; `left` is the characters still free
   → 400 { error }                                   // bad voice, empty/too long chunk, >720 chunks
 GET    /render/:job      → 200 { status, ready: [{ i, sec }] }   // status from the Workflow; chunks served from the voice cache are ready from the start
 GET    /render/:job/:i   → 200 audio/mpeg (one chunk, header frame stripped) + X-Chunk-Seconds

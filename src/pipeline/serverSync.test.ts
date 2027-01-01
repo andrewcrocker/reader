@@ -28,7 +28,7 @@ const { submitJob } = server;
 vi.mock('../tts/server', async (orig) => ({ ...(await orig<typeof import('../tts/server')>()), ...server }));
 vi.mock('../app/invite', () => ({ noteInviteRejected: vi.fn() }));
 
-const { ServerRefusedError, ServerUnavailableError } = await import('../tts/server');
+const { ServerBusyError, ServerRefusedError, ServerUnavailableError } = await import('../tts/server');
 const { BUSY_RECHECK_MS, downloadChunks, recheckAt, submitPending } = await import('./serverSync');
 
 const chunks = [{ i: 0, text: 'Hello.', sentenceStart: 0, sentenceCount: 1, pauseAfter: 0.5 }];
@@ -63,6 +63,29 @@ describe('submitPending', () => {
     await submitPending();
     expect(fake.rows.get('long')).toMatchObject({ status: 'failed', errorKind: 'audio', error: 'too many chunks' });
     expect(fake.rows.get('next')).toMatchObject({ status: 'extracted', serverJob: 'job-1' });
+  });
+  const sized = (id: string, queueOrder: number, length: number) =>
+    fake.rows.set(id, { ...article(id, { queueOrder, chunks: [{ ...chunks[0], text: 'x'.repeat(length) }] }) });
+  it('makes an article that doesn’t fit the budget wait, and still sends shorter ones behind it', async () => {
+    sized('long', 1, 1000);
+    sized('short', 2, 300);
+    sized('too-big-now', 3, 300); // 500 left, and `short` takes 300 of it
+    submitJob.mockRejectedValueOnce(new ServerBusyError(Date.now() + 3_600_000, 500));
+    await submitPending();
+    expect(fake.rows.get('short')).toMatchObject({ serverJob: 'job-1' });
+    for (const id of ['long', 'too-big-now']) {
+      expect(fake.rows.get(id)).not.toHaveProperty('serverJob');
+      expect(fake.rows.get(id)!.busyUntil).toBeGreaterThan(Date.now());
+    }
+    expect(submitJob).toHaveBeenCalledTimes(2);
+  });
+  it('asks once and makes everything wait when the budget is spent', async () => {
+    sized('a', 1, 100);
+    sized('b', 2, 100);
+    submitJob.mockRejectedValueOnce(new ServerBusyError(Date.now() + 3_600_000));
+    await submitPending();
+    expect(submitJob).toHaveBeenCalledTimes(1);
+    for (const id of ['a', 'b']) expect(fake.rows.get(id)!.busyUntil).toBeGreaterThan(Date.now());
   });
   it('leaves everything queued when the server can’t be reached', async () => {
     fake.rows.set('a', { ...article('a', { queueOrder: 1 }) });

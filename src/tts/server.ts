@@ -5,9 +5,12 @@ import { noteInviteRejected } from '../app/invite';
 // Server voices: the Worker renders an article's chunks in the background (plan "Server Kokoro";
 // worker/src/render.ts). The app sends the text once, then collects finished chunks whenever it's open.
 
-/** The day's voice budget is spent; try again after `retryAt` (ms since epoch). */
+/** The article doesn't fit what's `left` (characters) of the day's voice budget; try again after `retryAt` (ms since epoch). */
 export class ServerBusyError extends Error {
-  constructor(readonly retryAt: number) {
+  constructor(
+    readonly retryAt: number,
+    readonly left = 0,
+  ) {
     super('Voices are busy right now');
   }
 }
@@ -51,8 +54,8 @@ export async function submitJob(s: Settings, voice: string, chunks: Chunk[], cac
     headers: { ...auth(s), 'Content-Type': 'application/json' },
     body: JSON.stringify({ voice, chunks: chunks.map((c) => ({ i: c.i, text: c.text })), ...(cacheable ? { cacheable: true } : {}) }),
   });
-  const body = (await res.json().catch(() => ({}))) as { job?: string; error?: string; retryAt?: number };
-  if (res.status === 429) throw new ServerBusyError(body.retryAt ?? Date.now() + 3_600_000);
+  const body = (await res.json().catch(() => ({}))) as { job?: string; error?: string; retryAt?: number; left?: number };
+  if (res.status === 429) throw new ServerBusyError(body.retryAt ?? Date.now() + 3_600_000, body.left);
   if (!res.ok || !body.job) {
     // 400 means the request itself is wrong, so retrying won't help; anything else might pass later.
     if (res.status === 400) {

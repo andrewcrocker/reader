@@ -158,10 +158,10 @@ describe('/render', () => {
   });
 
   it('answers busy with the reset time when the budget is spent', async () => {
-    const { env, created } = fakeEnv({ ok: false, retryAt: 123 });
+    const { env, created } = fakeEnv({ ok: false, used: 300_000, retryAt: 123 });
     const res = await call(env, '/render', { method: 'POST', body });
     expect(res.status).toBe(429);
-    expect(await res.json()).toEqual({ error: 'busy', retryAt: 123 });
+    expect(await res.json()).toEqual({ error: 'busy', retryAt: 123, left: 30_000 });
     expect(created).toEqual([]);
   });
 
@@ -197,6 +197,11 @@ describe('capAlertText', () => {
     expect(text).toContain('--var DAILY_CHAR_CAP:660000');
     expect(text).toContain('npm run deploy:worker');
     expect(text).toContain('Refresh');
+  });
+  it('says a long article is waiting when there is budget left', () => {
+    const text = capAlertText({ ...r, used: 250_000 });
+    expect(text).toContain('250,000 of 330,000 characters used');
+    expect(text).not.toContain('used up');
   });
   it('keeps the 80% email to one line', () => {
     expect(capAlertText({ ...r, ok: true, used: 264_000, alert: 80 })).toBe(
